@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import math
 import random
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
 import pypdfium2
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageSequence
 
+IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 PDF = ".pdf"
 
 RESOLUTION = 150
@@ -112,3 +114,39 @@ def filigraner(source: Path, destination: Path, texte: str) -> None:
         resolution=RESOLUTION,
         quality=QUALITE_JPEG,
     )
+
+
+def lister_fichiers(dossier: Path, sortie: Path) -> list[Path]:
+    """Tous les fichiers, sous-dossiers compris, sauf les résultats déjà produits."""
+    fichiers = (chemin for chemin in dossier.rglob("*") if chemin.is_file())
+    return sorted(chemin for chemin in fichiers if sortie not in chemin.parents)
+
+
+def choisir_destinations(fichiers: list[Path], dossier: Path, sortie: Path) -> dict[Path, Path]:
+    """Un PDF par fichier ; `a.jpg` et `a.png` donnent `a.jpg.pdf` et `a.png.pdf`."""
+    sans_extension = Counter(str(fichier.with_suffix("")).lower() for fichier in fichiers)
+    destinations = {}
+    for fichier in fichiers:
+        unique = sans_extension[str(fichier.with_suffix("")).lower()] == 1
+        nom = f"{fichier.stem if unique else fichier.name}.pdf"
+        destinations[fichier] = sortie / fichier.relative_to(dossier).with_name(nom)
+    return destinations
+
+
+def traiter_dossier(dossier: Path, sortie: Path, texte: str) -> int:
+    """Filigrane tout le dossier et affiche le bilan ; renvoie le nombre d'échecs."""
+    fichiers = lister_fichiers(dossier, sortie)
+    acceptes = [fichier for fichier in fichiers if fichier.suffix.lower() in IMAGES | {PDF}]
+    reussis = 0
+    for source, destination in choisir_destinations(acceptes, dossier, sortie).items():
+        try:
+            filigraner(source, destination, texte)
+        except Exception as erreur:
+            print(f"ÉCHEC   {source.relative_to(dossier)} : {erreur}")
+        else:
+            reussis += 1
+            print(f"ok      {source.relative_to(dossier)}")
+    for fichier in sorted(set(fichiers) - set(acceptes)):
+        print(f"ignoré  {fichier.relative_to(dossier)} (ni PDF ni image prise en charge)")
+    print(f"\n{reussis} fichier(s) filigrané(s) sur {len(fichiers)} dans {sortie}")
+    return len(acceptes) - reussis
