@@ -10,15 +10,25 @@ jamais modifiés.
 
 from __future__ import annotations
 
+import math
+import random
 from collections.abc import Iterator
 from pathlib import Path
 
 import pypdfium2
-from PIL import Image, ImageOps, ImageSequence
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageSequence
 
 PDF = ".pdf"
 
+RESOLUTION = 150
 PAGE_A4 = (1240, 1754)
+QUALITE_JPEG = 90
+TAILLE_POLICE = 28
+GRIS = (64, 64, 64)
+ANGLE = 25
+NOMBRE_DE_LIGNES = 10
+LONGUEUR_MINIMALE = 128
+POLICES = ("arial.ttf", "Arial.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf")
 
 
 def lire_pages(fichier: Path) -> Iterator[Image.Image]:
@@ -45,3 +55,60 @@ def ajuster_a_la_page(image: Image.Image) -> Image.Image:
     """Centre l'image sur une page A4, en portrait ou en paysage selon sa forme."""
     page = PAGE_A4 if image.height >= image.width else PAGE_A4[::-1]
     return ImageOps.pad(image, page, color="white")
+
+
+def charger_police() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for nom in POLICES:
+        try:
+            return ImageFont.truetype(nom, TAILLE_POLICE)
+        except OSError:
+            continue
+    return ImageFont.load_default(TAILLE_POLICE)
+
+
+def attenuer(calque: Image.Image, opacite: float) -> Image.Image:
+    calque = calque.copy()
+    calque.putalpha(calque.getchannel("A").point(lambda valeur: round(valeur * opacite)))
+    return calque
+
+
+def calque_de_texte(cote: int, texte: str) -> Image.Image:
+    """Carré transparent rempli de lignes de texte, à espacement légèrement aléatoire."""
+    motif = f"  {texte}     "
+    ligne = motif * (1 + LONGUEUR_MINIMALE // len(motif))
+    calque = Image.new("RGBA", (cote, cote), (*GRIS, 0))
+    dessin = ImageDraw.Draw(calque)
+    police = charger_police()
+    while dessin.textlength(ligne, font=police) < cote:
+        ligne += motif
+    espacement = cote / random.uniform(8, 10)
+    for numero in range(1, NOMBRE_DE_LIGNES + 1):
+        dessin.text((0, numero * espacement), ligne, font=police, fill=(*GRIS, 255), anchor="ls")
+    return attenuer(calque, random.uniform(0.52, 0.6))
+
+
+def appliquer_filigrane(page: Image.Image, texte: str) -> Image.Image:
+    """Texte incliné, plus un halo flou qui gêne l'effacement automatique."""
+    cote = math.ceil(math.hypot(*page.size))
+    net = calque_de_texte(cote, texte)
+    flou = net.filter(ImageFilter.GaussianBlur(random.randint(45, 65) / 3))
+    calque = net.rotate(ANGLE, resample=Image.Resampling.BILINEAR)
+    calque.alpha_composite(attenuer(flou, random.uniform(0.75, 0.95)))
+    gauche, haut = (cote - page.width) // 2, (cote - page.height) // 2
+    calque = calque.crop((gauche, haut, gauche + page.width, haut + page.height))
+    return Image.alpha_composite(page.convert("RGBA"), calque).convert("RGB")
+
+
+def filigraner(source: Path, destination: Path, texte: str) -> None:
+    pages = [appliquer_filigrane(ajuster_a_la_page(page), texte) for page in lire_pages(source)]
+    if not pages:
+        raise ValueError("aucune page")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    pages[0].save(
+        destination,
+        format="PDF",
+        save_all=True,
+        append_images=pages[1:],
+        resolution=RESOLUTION,
+        quality=QUALITE_JPEG,
+    )
