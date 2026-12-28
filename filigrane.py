@@ -155,17 +155,38 @@ def traiter_dossier(dossier: Path, sortie: Path, texte: str) -> int:
     return len(acceptes) - reussis
 
 
+def demander_dossier_et_texte(texte: str | None) -> tuple[Path, str]:
+    """Fenêtres de choix, quand le dossier n'est pas donné en argument."""
+    from tkinter import Tk, filedialog, simpledialog
+
+    fenetre = Tk()
+    fenetre.withdraw()
+    dossier = filedialog.askdirectory(title="Dossier à filigraner", mustexist=True)
+    if not dossier:
+        raise SystemExit("Aucun dossier choisi.")
+    if texte is None:
+        texte = simpledialog.askstring(
+            "Filigrane", "Texte du filigrane :", initialvalue=TEXTE_PAR_DEFAUT
+        )
+        if texte is None:
+            raise SystemExit("Annulé.")
+    fenetre.destroy()
+    return Path(dossier), texte
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Met un filigrane sur tous les PDF et images d'un dossier."
     )
-    parser.add_argument("dossier", type=Path)
+    parser.add_argument("dossier", type=Path, nargs="?", help="sans dossier, une fenêtre s'ouvre")
     parser.add_argument("-t", "--texte", help=f"par défaut : {TEXTE_PAR_DEFAUT}")
     parser.add_argument("-s", "--sortie", type=Path, help="par défaut : <dossier>_filigrane")
     args = parser.parse_args()
 
-    dossier = args.dossier
-    texte = (args.texte or "").strip() or TEXTE_PAR_DEFAUT
+    dossier, texte = args.dossier, args.texte
+    if dossier is None:
+        dossier, texte = demander_dossier_et_texte(texte)
+    texte = (texte or "").strip() or TEXTE_PAR_DEFAUT
     dossier = dossier.resolve()
     if not dossier.is_dir():
         parser.error(f"dossier introuvable : {dossier}")
