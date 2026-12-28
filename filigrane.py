@@ -10,8 +10,10 @@ jamais modifiés.
 
 from __future__ import annotations
 
+import argparse
 import math
 import random
+import sys
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,6 +21,7 @@ from pathlib import Path
 import pypdfium2
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageSequence
 
+TEXTE_PAR_DEFAUT = "DOCUMENTS EXCLUSIVEMENT DESTINÉS À LA LOCATION IMMOBILIÈRE"
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 PDF = ".pdf"
 
@@ -150,3 +153,27 @@ def traiter_dossier(dossier: Path, sortie: Path, texte: str) -> int:
         print(f"ignoré  {fichier.relative_to(dossier)} (ni PDF ni image prise en charge)")
     print(f"\n{reussis} fichier(s) filigrané(s) sur {len(fichiers)} dans {sortie}")
     return len(acceptes) - reussis
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Met un filigrane sur tous les PDF et images d'un dossier."
+    )
+    parser.add_argument("dossier", type=Path)
+    parser.add_argument("-t", "--texte", help=f"par défaut : {TEXTE_PAR_DEFAUT}")
+    parser.add_argument("-s", "--sortie", type=Path, help="par défaut : <dossier>_filigrane")
+    args = parser.parse_args()
+
+    dossier = args.dossier
+    texte = (args.texte or "").strip() or TEXTE_PAR_DEFAUT
+    dossier = dossier.resolve()
+    if not dossier.is_dir():
+        parser.error(f"dossier introuvable : {dossier}")
+    sortie = (args.sortie or dossier.with_name(f"{dossier.name}_filigrane")).resolve()
+    if sortie == dossier or sortie in dossier.parents:
+        parser.error("la sortie doit être un autre dossier, pour ne pas écraser les originaux")
+    sys.exit(1 if traiter_dossier(dossier, sortie, texte) else 0)
+
+
+if __name__ == "__main__":
+    main()
