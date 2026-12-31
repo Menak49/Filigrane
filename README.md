@@ -1,6 +1,6 @@
 # Filigrane
 
-Met un filigrane sur tous les PDF et toutes les images d'un dossier, sous-dossiers compris.
+Met un filigrane sur les PDF et les images directement dans un dossier (sans parcourir ses sous-dossiers).
 
 ## Installation
 

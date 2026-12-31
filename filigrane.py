@@ -120,8 +120,8 @@ def filigraner(source: Path, destination: Path, texte: str) -> None:
 
 
 def lister_fichiers(dossier: Path, sortie: Path) -> list[Path]:
-    """Tous les fichiers, sous-dossiers compris, sauf les résultats déjà produits."""
-    fichiers = (chemin for chemin in dossier.rglob("*") if chemin.is_file())
+    """Les fichiers directement dans le dossier, sauf les résultats déjà produits."""
+    fichiers = (chemin for chemin in dossier.glob("*") if chemin.is_file())
     return sorted(chemin for chemin in fichiers if sortie not in chemin.parents)
 
 
